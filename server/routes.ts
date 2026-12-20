@@ -124,17 +124,21 @@ export async function registerRoutes(
     }
   });
 
-  // Auto-seed if empty
-  const existing = await storage.getHarvestedItems();
-  if (existing.length === 0) {
-    await storage.createHarvestedItem({
-      title: "Primary Ledger",
-      sourceUrl: "https://arweave.net/sHqUBKFeS42-CMCvNqPR31yEP63qSJG3ImshfwzJJF8",
-      status: "completed",
-      content: "Protocol anchor manifest verified."
-    });
-    // Trigger initial harvest report
-    await executeHarvestCycle("INITIAL PROTOCOL BOOT");
+  // Auto-seed if empty; a DB failure must not prevent the server from booting
+  try {
+    const existing = await storage.getHarvestedItems();
+    if (existing.length === 0) {
+      await storage.createHarvestedItem({
+        title: "Primary Ledger",
+        sourceUrl: "https://arweave.net/sHqUBKFeS42-CMCvNqPR31yEP63qSJG3ImshfwzJJF8",
+        status: "completed",
+        content: "Protocol anchor manifest verified."
+      });
+      // Trigger initial harvest report
+      await executeHarvestCycle("INITIAL PROTOCOL BOOT");
+    }
+  } catch (err) {
+    console.error("[Seed] Skipped:", (err as Error).message);
   }
 
   return httpServer;
