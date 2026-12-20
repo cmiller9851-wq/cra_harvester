@@ -2,12 +2,17 @@ import axios from "axios";
 import { storage } from "./storage";
 import { executeHarvestCycle } from "./harvest";
 
-const THRESHOLD_BTC = 75.0;
-const MONITOR_INTERVAL = 10 * 60 * 1000; // 10 minutes
+// Cascade monitor: watches derived addresses for a balance threshold and,
+// when reached, records a harvest cycle. It never moves funds and never
+// claims a split was executed. Disabled unless CASCADE_ENABLED=true,
+// because it needs payment-code derivations in the DB to have any input.
 
-async function checkTransactionThreshold(address: string) {
+const THRESHOLD_BTC = 75.0;
+const MONITOR_INTERVAL = 10 * 60 * 1000;
+
+async function checkTransactionThreshold(address: string): Promise<boolean> {
   try {
-    const response = await axios.get(`https://blockchain.info/rawaddr/${address}`);
+    const response = await axios.get(`https://blockchain.info/rawaddr/${address}`, { timeout: 8000 });
     if (response.status === 200) {
       const balance = response.data.final_balance / 10 ** 8;
       if (balance >= THRESHOLD_BTC) {
@@ -21,23 +26,26 @@ async function checkTransactionThreshold(address: string) {
   return false;
 }
 
-export async function runCascadeDaemon() {
+export async function runCascadeDaemon(): Promise<void> {
+  if ((process.env.CASCADE_ENABLED || "").toLowerCase() !== "true") {
+    console.log("[Cascade Daemon] Disabled (set CASCADE_ENABLED=true to arm).");
+    return;
+  }
   console.log("[Cascade Daemon] Armed and monitoring derivations...");
-  
   setInterval(async () => {
-    const derivations = await storage.getPaymentCodeDerivations();
-    for (const derivation of derivations) {
-      const reached = await checkTransactionThreshold(derivation.derivedAddress);
-      if (reached) {
-        console.log(`[Cascade Daemon] Threshold reached on ${derivation.derivedAddress}. Initiating 20-way split.`);
-        
-        // Execute 20-way split (simulated logic)
-        const splitAmount = THRESHOLD_BTC / 20;
-        console.log(`[Cascade Daemon] Splitting ${THRESHOLD_BTC} BTC into 20 outputs of ${splitAmount} BTC each.`);
-        
-        // Execute the harvest cycle as the "Arweave anchor"
-        await executeHarvestCycle(`CASCADE TRIGGER: ${derivation.derivedAddress} - 20-WAY SPLIT EXECUTED`);
+    try {
+      const derivations = await storage.getPaymentCodeDerivations();
+      for (const derivation of derivations) {
+        const reached = await checkTransactionThreshold(derivation.derivedAddress);
+        if (reached) {
+          await executeHarvestCycle(
+            `CASCADE THRESHOLD REACHED: ${derivation.derivedAddress}`,
+            { force: true },
+          ).catch((err) => console.error("[Cascade Daemon] Harvest cycle failed:", (err as Error).message));
+        }
       }
+    } catch (err) {
+      console.error("[Cascade Daemon] Cycle failed:", (err as Error).message);
     }
   }, MONITOR_INTERVAL);
 }
