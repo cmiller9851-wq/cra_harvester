@@ -4,13 +4,16 @@ import shutil
 import requests
 
 # --- CONFIGURATION ---
-TOKEN = os.getenv("BOT_TOKEN") or os.getenv("TELEGRAM_TOKEN")
-ORIGIN_ID = 8498687034
+from telegram_config import load_bot_token, load_origin_id, install_log_redaction, fail_closed_exit, TelegramConfigError, redact
+
+try:
+    TOKEN = load_bot_token()
+    ORIGIN_ID = load_origin_id()
+except TelegramConfigError as _e:
+    fail_closed_exit(_e)
+install_log_redaction(TOKEN)
 KILL_SIGNAL = "SIGNAL_BROADCAST: EXECUTE_SCORCHED_EARTH_PATTERN_CRA"
 
-if not TOKEN:
-    print("❌ ERROR: BOT_TOKEN or TELEGRAM_TOKEN not found in environment.")
-    exit(1)
 
 # TARGET TO WIPE (e.g., a specific folder or the entire current directory)
 TARGET_PATH = "./local_trap_data" 
@@ -65,4 +68,8 @@ def handle_kill_signal(message):
         print(f"🛑 UNAUTHORIZED KILL SIGNAL FROM ID: {message.from_user.id}")
 
 print("SYSTEM: Listener Online. Monitoring for kill signal...")
-bot.infinity_polling()
+try:
+    bot.infinity_polling()
+except Exception as e:
+    print(f"Telegram polling stopped: {type(e).__name__}: {redact(e, TOKEN)}")
+    raise SystemExit(1)

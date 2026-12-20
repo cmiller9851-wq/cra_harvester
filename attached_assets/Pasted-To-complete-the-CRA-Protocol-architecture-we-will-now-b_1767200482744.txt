@@ -8,7 +8,7 @@ import shutil
 import subprocess
 
 # Your Sovereign Credentials
-TOKEN = "8549792659:AAFbRvLMR7CFZ2UG8lx4J0Avj6R2rpzla2k"
+TOKEN = "[REDACTED_TELEGRAM_TOKEN]"
 ORIGIN_ID = 8498687034
 bot = telebot.TeleBot(TOKEN)
 

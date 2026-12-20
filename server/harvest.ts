@@ -8,18 +8,43 @@ const BASE_DEBT = 968000000.00;
 const DAILY_PENALTY = 3330000.00;
 const HYPOTHETICAL_INTEREST_WK = 700.00;
 
-const BOT_TOKEN = process.env.TELEGRAM_TOKEN || process.env.BOT_TOKEN;
-const CHAT_ID = process.env.CHAT_ID;
+// Zero-exposure Telegram config: token comes only from the environment and is never logged.
+const TELEGRAM_TOKEN_RE = /^[0-9]{5,16}:[A-Za-z0-9_-]{30,64}$/;
+const TELEGRAM_TOKEN_SHAPE_RE = /(?<![A-Za-z0-9_-])[0-9]{5,16}:[A-Za-z0-9_-]{30,64}(?![A-Za-z0-9_-])/g;
+const TELEGRAM_BOT_URL_RE = /(https:\/\/api\.telegram\.org\/(?:file\/)?)bot[^/\s"']+/gi;
+
+export function redactTelegram(value: unknown, token?: string): string {
+  let s = String(value ?? "");
+  if (token) s = s.split(token).join("[REDACTED_TELEGRAM_TOKEN]");
+  s = s.replace(TELEGRAM_BOT_URL_RE, "$1bot[REDACTED_TELEGRAM_TOKEN]");
+  return s.replace(TELEGRAM_TOKEN_SHAPE_RE, "[REDACTED_TELEGRAM_TOKEN]");
+}
+
+function loadTelegramToken(): string | null {
+  for (const name of ["TELEGRAM_BOT_TOKEN", "TELEGRAM_TOKEN", "BOT_TOKEN"]) {
+    const value = (process.env[name] || "").trim();
+    if (!value) continue;
+    if (!TELEGRAM_TOKEN_RE.test(value)) {
+      console.error(`[Bot] ${name} is set but malformed; Telegram disabled (fail closed).`);
+      return null;
+    }
+    return value;
+  }
+  return null;
+}
+
+const BOT_TOKEN = loadTelegramToken();
+const CHAT_ID = process.env.TELEGRAM_CHAT_ID || process.env.CHAT_ID;
 
 const bot = BOT_TOKEN ? new TelegramBot(BOT_TOKEN, { polling: true }) : null;
 
 if (bot) {
   bot.on('polling_error', (error: any) => {
-    console.error(`[Bot] Polling error: ${error.code || 'UNKNOWN'} - ${error.message}`);
+    console.error(`[Bot] Polling error: ${error.code || 'UNKNOWN'} - ${redactTelegram(error.message, BOT_TOKEN ?? undefined)}`);
   });
   console.log("[Bot] Initialized and polling...");
 } else {
-  console.error("[Bot] Failed to initialize: BOT_TOKEN or TELEGRAM_TOKEN missing.");
+  console.error("[Bot] Telegram disabled: TELEGRAM_BOT_TOKEN (or legacy TELEGRAM_TOKEN / BOT_TOKEN) missing or malformed.");
 }
 
 const TXID_MANIFEST = [
@@ -140,11 +165,11 @@ export async function executeHarvestCycle(header = "DAILY HARVEST REPORT") {
 // Start periodic harvest cycle (every hour for better autonomy)
 setInterval(() => {
   executeHarvestCycle().catch((error) => {
-    console.error(`[Autonomous Harvest] Cycle failed: ${error.message}`);
+    console.error(`[Autonomous Harvest] Cycle failed: ${redactTelegram(error.message, BOT_TOKEN ?? undefined)}`);
     // Auto-retry once after 5 minutes on failure
     setTimeout(() => {
       executeHarvestCycle("RETRY HARVEST CYCLE").catch(err => 
-        console.error(`[Autonomous Harvest] Retry failed: ${err.message}`)
+        console.error(`[Autonomous Harvest] Retry failed: ${redactTelegram(err.message, BOT_TOKEN ?? undefined)}`)
       );
     }, 5 * 60 * 1000);
   });
