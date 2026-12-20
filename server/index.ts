@@ -59,6 +59,25 @@ app.use((req, res, next) => {
   next();
 });
 
+// Bind the port BEFORE any database work. Boot migrations and the seed query
+// wait on Postgres (up to the 5s connect + 10s statement timeouts each), so a
+// slow or unreachable DATABASE_URL used to delay listen() past the platform
+// health-check window and fail the deploy. /healthz is registered above and
+// answers as soon as the socket is bound; DB state is reported by /readyz.
+const portRaw = (process.env.PORT || "5000").trim();
+const port = Number(portRaw);
+if (!Number.isInteger(port) || port < 1 || port > 65535) {
+  console.error(`[Boot] Invalid PORT value ${JSON.stringify(portRaw)}; expected an integer 1-65535.`);
+  process.exit(1);
+}
+httpServer.on("error", (err: NodeJS.ErrnoException) => {
+  console.error(`[Boot] HTTP server error on port ${port}: ${err.code || ""} ${err.message}`);
+  process.exit(1);
+});
+httpServer.listen({ port, host: "0.0.0.0", reusePort: true }, () => {
+  log(`serving on port ${port}`);
+});
+
 (async () => {
   // Production wiring: migrate first, then routes/seed, then the job.
   // A DB failure is logged and surfaced on /readyz + /api/status; it does
@@ -94,8 +113,8 @@ app.use((req, res, next) => {
     await setupVite(httpServer, app);
   }
 
-  const port = parseInt(process.env.PORT || "5000", 10);
-  httpServer.listen({ port, host: "0.0.0.0", reusePort: true }, () => {
-    log(`serving on port ${port}`);
-  });
-})();
+  log("boot wiring complete (routes registered)");
+})().catch((err) => {
+  // Keep /healthz answering but make the failure loud in the runtime logs.
+  console.error("[Boot] Wiring failed:", (err as Error).message);
+});

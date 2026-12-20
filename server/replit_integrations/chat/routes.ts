@@ -2,10 +2,14 @@ import type { Express, Request, Response } from "express";
 import OpenAI from "openai";
 import { chatStorage } from "./storage";
 
-const openai = new OpenAI({
-  apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY || "missing-api-key", // defer failure to request time
-  baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
-});
+// Runtime discovery, fail closed: no placeholder key. The client is created
+// per request from the current environment so a rotated key is picked up.
+function getOpenAI(): OpenAI | null {
+  const apiKey = (process.env.AI_INTEGRATIONS_OPENAI_API_KEY || "").trim();
+  if (!apiKey) return null;
+  const baseURL = (process.env.AI_INTEGRATIONS_OPENAI_BASE_URL || "").trim() || undefined;
+  return new OpenAI({ apiKey, baseURL });
+}
 
 export function registerChatRoutes(app: Express): void {
   // Get all conversations
@@ -64,6 +68,14 @@ export function registerChatRoutes(app: Express): void {
     try {
       const conversationId = parseInt(req.params.id);
       const { content } = req.body;
+
+      const openai = getOpenAI();
+      if (!openai) {
+        return res.status(503).json({ error: "AI chat unavailable: AI_INTEGRATIONS_OPENAI_API_KEY not set" });
+      }
+      if (typeof content !== "string" || !content.trim()) {
+        return res.status(400).json({ error: "content is required" });
+      }
 
       // Save user message
       await chatStorage.createMessage(conversationId, "user", content);

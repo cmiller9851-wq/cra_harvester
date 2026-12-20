@@ -9,7 +9,7 @@ import { pingDb, dbConfigured } from "./db";
 import { registerChatRoutes } from "./replit_integrations/chat";
 import { registerImageRoutes } from "./replit_integrations/image";
 import { decodeProtocolToken } from "./token_decoder";
-import { deriveAddressFromPaymentCode } from "./payment_deriver";
+import { decodePaymentCode, PaymentCodeError } from "./payment_deriver";
 
 // Every async handler is wrapped: a DB failure returns 503 JSON fast
 // instead of hanging the request (the previous production failure mode).
@@ -197,19 +197,31 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     wrap(async (req, res) => {
       try {
         const { payment_code, index } = api.payments.derive.input.parse(req.body);
-        let derivation = await storage.getPaymentCodeDerivationByCode(payment_code);
-        if (!derivation || derivation.derivationIndex !== index) {
-          const address = deriveAddressFromPaymentCode(payment_code, index);
-          derivation = await storage.createPaymentCodeDerivation({
-            paymentCode: payment_code,
-            derivedAddress: address,
-            derivationIndex: index,
-          });
-        }
-        res.json({ address: derivation.derivedAddress });
+        // Real BIP47 decode + validation (base58check, version 0x47, curve check).
+        // Deriving the indexed payment address needs the sender's notification
+        // input private key, so this endpoint fails closed (501) instead of
+        // returning or storing the old sha256-simulated "bc1q..." address.
+        const decoded = decodePaymentCode(payment_code);
+        res.status(501).json({
+          message:
+            "BIP47 payment address derivation requires the sender private key of the notification transaction input; " +
+            "this service does not hold it and does not return fabricated addresses.",
+          code: "bip47_sender_key_required",
+          index,
+          paymentCode: {
+            valid: true,
+            version: decoded.version,
+            notificationAddress: decoded.notificationAddress,
+            compressedPubkey: decoded.compressedPubkey,
+          },
+        });
       } catch (err) {
         if (err instanceof z.ZodError) {
           res.status(400).json({ message: err.errors[0].message });
+          return;
+        }
+        if (err instanceof PaymentCodeError) {
+          res.status(err.status).json({ message: err.message, code: err.code });
           return;
         }
         res.status(400).json({ message: (err as Error).message });
