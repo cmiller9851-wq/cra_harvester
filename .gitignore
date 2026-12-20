@@ -4,3 +4,20 @@ dist
 server/public
 vite.config.ts.*
 *.tar.gz
+
+# Secrets — never commit real values (see .env.example for names only)
+.env
+.env.*
+!.env.example
+.dev.vars
+.dev.vars.*
+
+# Deploy exclusions — not part of any runtime artifact.
+# NOTE: already-tracked files stay tracked until explicitly removed;
+# these entries stop new files landing here by accident.
+settlements/
+attached_assets/
+
+# Local runtime state
+.wrangler/
+*.db

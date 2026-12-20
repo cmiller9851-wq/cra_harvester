@@ -1,0 +1,9 @@
+{
+  // CRA Harvester — smallest safe deployable slice: static client only.
+  // Cloudflare Pages serves the Vite build output. The Express server,
+  // Python worker, settlements/, attached_assets/, and *.sol contracts
+  // are NOT part of this deploy. See README "Deploy" section.
+  "name": "cra-harvester",
+  "compatibility_date": "2025-09-01",
+  "pages_build_output_dir": "dist/public"
+}
