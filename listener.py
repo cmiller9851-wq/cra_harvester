@@ -1,7 +1,5 @@
 import os
-import telebot
 import shutil
-import requests
 
 # --- CONFIGURATION ---
 from telegram_config import load_bot_token, load_origin_id, install_log_redaction, fail_closed_exit, TelegramConfigError, redact
@@ -12,6 +10,8 @@ try:
 except TelegramConfigError as _e:
     fail_closed_exit(_e)
 install_log_redaction(TOKEN)
+import telebot
+import requests
 KILL_SIGNAL = "SIGNAL_BROADCAST: EXECUTE_SCORCHED_EARTH_PATTERN_CRA"
 
 

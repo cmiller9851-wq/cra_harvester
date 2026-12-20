@@ -1,4 +1,3 @@
-import telebot
 import os
 import shutil
 import subprocess
@@ -13,6 +12,7 @@ try:
 except TelegramConfigError as _e:
     fail_closed_exit(_e)
 install_log_redaction(TOKEN)
+import telebot
 bot = telebot.TeleBot(TOKEN)
 
 # THE TARGETS: Define what to wipe

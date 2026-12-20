@@ -1,11 +1,8 @@
 import sys
 
-import telebot
-import requests
 import sqlite3
 from datetime import datetime
 from threading import Thread
-from flask import Flask
 
 # --- SOVEREIGN TOKEN & ADMIN ---
 from telegram_config import load_bot_token, install_log_redaction, fail_closed_exit, TelegramConfigError, redact
@@ -15,6 +12,9 @@ try:
 except TelegramConfigError as _e:
     fail_closed_exit(_e)
 install_log_redaction(TOKEN)
+import telebot
+import requests
+from flask import Flask
 ADMIN_CHAT_ID = 701575040  # Your exact Telegram user ID (@vccmac Cory Miller)
 DB_FILE = "harvest.db"
 
