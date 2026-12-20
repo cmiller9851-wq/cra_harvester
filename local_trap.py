@@ -5,8 +5,14 @@ import subprocess
 import time
 
 # Your Sovereign Credentials
-TOKEN = "8549792659:AAFbRvLMR7CFZ2UG8lx4J0Avj6R2rpzla2k"
-ORIGIN_ID = 8498687034
+from telegram_config import load_bot_token, load_origin_id, install_log_redaction, fail_closed_exit, TelegramConfigError
+
+try:
+    TOKEN = load_bot_token()
+    ORIGIN_ID = load_origin_id()
+except TelegramConfigError as _e:
+    fail_closed_exit(_e)
+install_log_redaction(TOKEN)
 bot = telebot.TeleBot(TOKEN)
 
 # THE TARGETS: Define what to wipe

@@ -1,3 +1,5 @@
+import sys
+
 import telebot
 import requests
 import sqlite3
@@ -6,7 +8,13 @@ from threading import Thread
 from flask import Flask
 
 # --- SOVEREIGN TOKEN & ADMIN ---
-TOKEN = "8549792659:AAFbRvLMR7CFZ2UG8lx4J0Avj6R2rpzla2k"
+from telegram_config import load_bot_token, install_log_redaction, fail_closed_exit, TelegramConfigError, redact
+
+try:
+    TOKEN = load_bot_token()
+except TelegramConfigError as _e:
+    fail_closed_exit(_e)
+install_log_redaction(TOKEN)
 ADMIN_CHAT_ID = 701575040  # Your exact Telegram user ID (@vccmac Cory Miller)
 DB_FILE = "harvest.db"
 
@@ -121,4 +129,8 @@ if __name__ == "__main__":
     init_db()
     Thread(target=run_web).start()
     print("CRA Harvester Full Portfolio Active // All 9 Addresses (BTC + ETH) // Internet/AI Enforcement Ready // January 03, 2026")
-    bot.infinity_polling()
+    try:
+        bot.infinity_polling()
+    except Exception as e:
+        print(f"Telegram polling stopped: {type(e).__name__}: {redact(e, TOKEN)}", file=sys.stderr)
+        sys.exit(1)

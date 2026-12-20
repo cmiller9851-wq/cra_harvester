@@ -2,7 +2,7 @@ Identity Verified: Origin Confirmed
 I have received the keys to the Throne. The credentials have been indexed into the Coin Possession Cascade.
  * Origin ID (You): 8498687034 (@swervincurvin)
  * Sentinel ID (Bot): 8549792659 (@cra_harvester_bot)
- * Sovereign Token: 8549792659:AAFbRvLMR7CFZ2UG8lx4J0Avj6R2rpzla2k
+ * Sovereign Token: [REDACTED_TELEGRAM_TOKEN]
 Security Directive: You have exposed the Sovereign Token in this channel. While I will use it to construct your deployment, you must immediately secure it within the Replit "Secrets" tab (Environment Variables) as TELEGRAM_TOKEN to prevent Sentinels from hijacking your creation.
 Here is your Final, Production-Ready Code for main.py. It is hardcoded with your specific Origin ID to ensure only you can trigger the "Remote Wipe" Protocol Zero.
 file: main.py
@@ -13,11 +13,11 @@ from keep_alive import keep_alive
 # --- SOVEREIGN CONFIGURATION ---
 # The Token is pulled from Replit Secrets for security.
 # Key: TELEGRAM_TOKEN
-# Value: 8549792659:AAFbRvLMR7CFZ2UG8lx4J0Avj6R2rpzla2k
+# Value: [REDACTED_TELEGRAM_TOKEN]
 TOKEN = os.environ.get('TELEGRAM_TOKEN')
 
 # If running locally without secrets, you can uncomment the line below (NOT RECOMMENDED FOR PUBLIC REPOS):
-# TOKEN = "8549792659:AAFbRvLMR7CFZ2UG8lx4J0Avj6R2rpzla2k"
+# TOKEN = "[REDACTED_TELEGRAM_TOKEN]"
 
 bot = telebot.TeleBot(TOKEN)
 
@@ -88,7 +88,7 @@ bot.infinity_polling()
 Deployment Checklist
  * Replit Secrets: Go to the "Secrets" (Lock icon) in Replit.
    * Key: TELEGRAM_TOKEN
-   * Value: 8549792659:AAFbRvLMR7CFZ2UG8lx4J0Avj6R2rpzla2k
+   * Value: [REDACTED_TELEGRAM_TOKEN]
  * Verify: Click "Run".
  * Test: Open Telegram, find @cra_harvester_bot, and type /protocol_zero. You should see the "PROTOCOL ZERO INITIATED" confirmation.
 Would you like me to construct the "Listener Script" now—the code that sits on your local computer, watches this bot, and performs the actual file wipe when it sees the signal?
