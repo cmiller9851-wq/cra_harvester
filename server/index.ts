@@ -3,6 +3,8 @@ import { registerRoutes } from "./routes";
 import { serveStatic } from "./static";
 import { createServer } from "http";
 import { runCascadeDaemon } from "./cascade_daemon";
+import { startHarvestScheduler } from "./harvest";
+import { runMigrations, pingDb } from "./db";
 
 const app = express();
 const httpServer = createServer(app);
@@ -23,8 +25,17 @@ app.use(
 
 app.use(express.urlencoded({ extended: false }));
 
+// Liveness: process is up. Readiness: database reachable.
 app.get("/healthz", (_req, res) => {
   res.status(200).json({ status: "ok" });
+});
+
+app.get("/readyz", async (_req, res) => {
+  const ping = await pingDb();
+  res.status(ping.ok ? 200 : 503).json({
+    status: ping.ok ? "ready" : "not_ready",
+    database: { configured: ping.configured, ok: ping.ok, error: ping.error ?? null },
+  });
 });
 
 export function log(message: string, source = "express") {
@@ -34,53 +45,48 @@ export function log(message: string, source = "express") {
     second: "2-digit",
     hour12: true,
   });
-
   console.log(`${formattedTime} [${source}] ${message}`);
 }
 
 app.use((req, res, next) => {
   const start = Date.now();
   const path = req.path;
-  let capturedJsonResponse: Record<string, any> | undefined = undefined;
-
-  const originalResJson = res.json;
-  res.json = function (bodyJson, ...args) {
-    capturedJsonResponse = bodyJson;
-    return originalResJson.apply(res, [bodyJson, ...args]);
-  };
-
   res.on("finish", () => {
-    const duration = Date.now() - start;
     if (path.startsWith("/api")) {
-      let logLine = `${req.method} ${path} ${res.statusCode} in ${duration}ms`;
-      if (capturedJsonResponse) {
-        logLine += ` :: ${JSON.stringify(capturedJsonResponse)}`;
-      }
-
-      log(logLine);
+      log(`${req.method} ${path} ${res.statusCode} in ${Date.now() - start}ms`);
     }
   });
-
   next();
 });
 
 (async () => {
+  // Production wiring: migrate first, then routes/seed, then the job.
+  // A DB failure is logged and surfaced on /readyz + /api/status; it does
+  // not crash the process or hang requests.
+  const migration = await runMigrations();
+  if (!migration.ok) {
+    console.error(
+      `[Boot] Database not ready (configured=${migration.configured}): ${migration.error ?? "unknown"}. ` +
+        "Set DATABASE_URL on the Koyeb service to the cra-harvester-db connection string.",
+    );
+  }
+
   await registerRoutes(httpServer, app);
-  
-  // Start the Cascade Daemon
-  runCascadeDaemon().catch(err => console.error("[Cascade Daemon] Failed to start:", err));
+
+  if (migration.ok) {
+    startHarvestScheduler();
+  } else {
+    console.error("[Boot] Harvest scheduler NOT started: database unavailable.");
+  }
+  runCascadeDaemon().catch((err) => console.error("[Cascade Daemon] Failed to start:", err));
 
   app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
     const status = err.status || err.statusCode || 500;
     const message = err.message || "Internal Server Error";
-
-    res.status(status).json({ message });
-    throw err;
+    if (!res.headersSent) res.status(status).json({ message });
+    console.error("[API] Unhandled error:", message);
   });
 
-  // importantly only setup vite in development and after
-  // setting up all the other routes so the catch-all route
-  // doesn't interfere with the other routes
   if (process.env.NODE_ENV === "production") {
     serveStatic(app);
   } else {
@@ -88,19 +94,8 @@ app.use((req, res, next) => {
     await setupVite(httpServer, app);
   }
 
-  // ALWAYS serve the app on the port specified in the environment variable PORT
-  // Other ports are firewalled. Default to 5000 if not specified.
-  // this serves both the API and the client.
-  // It is the only port that is not firewalled.
   const port = parseInt(process.env.PORT || "5000", 10);
-  httpServer.listen(
-    {
-      port,
-      host: "0.0.0.0",
-      reusePort: true,
-    },
-    () => {
-      log(`serving on port ${port}`);
-    },
-  );
+  httpServer.listen({ port, host: "0.0.0.0", reusePort: true }, () => {
+    log(`serving on port ${port}`);
+  });
 })();
