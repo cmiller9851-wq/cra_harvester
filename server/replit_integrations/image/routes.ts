@@ -1,10 +1,19 @@
 import type { Express, Request, Response } from "express";
-import { openai } from "./client";
+import { getOpenAI, AINotConfiguredError } from "./client";
 
 export function registerImageRoutes(app: Express): void {
   app.post("/api/generate-image", async (req: Request, res: Response) => {
     try {
       const { prompt, size = "1024x1024" } = req.body;
+      let openai;
+      try {
+        openai = getOpenAI();
+      } catch (err) {
+        if (err instanceof AINotConfiguredError) {
+          return res.status(503).json({ error: err.message });
+        }
+        throw err;
+      }
 
       if (!prompt) {
         return res.status(400).json({ error: "Prompt is required" });

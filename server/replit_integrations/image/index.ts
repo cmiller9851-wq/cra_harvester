@@ -1,3 +1,3 @@
 export { registerImageRoutes } from "./routes";
-export { openai, generateImageBuffer, editImages } from "./client";
+export { getOpenAI, AINotConfiguredError, generateImageBuffer, editImages } from "./client";
 
